@@ -1,3 +1,4 @@
+
 package com.lyracode.app
 
 import org.json.JSONArray
@@ -14,10 +15,14 @@ class GeminiClient(
 
     fun send(
         prompt: String,
+        effort: String = "AUTO",
         callback: (String) -> Unit
     ) {
         Thread {
+            var connection: HttpURLConnection? = null
+
             try {
+                val level = resolveEffort(prompt, effort)
                 val userMessage = JSONObject().apply {
                     put("role", "user")
                     put(
@@ -28,23 +33,21 @@ class GeminiClient(
                     )
                 }
 
-                history.put(userMessage)
+                synchronized(history) {
+                    history.put(userMessage)
+                }
 
-                val encodedKey = URLEncoder.encode(
-                    apiKey,
-                    "UTF-8"
-                )
+                val encodedKey = URLEncoder.encode(apiKey, "UTF-8")
+                val safeModel = model.trim().removePrefix("models/")
 
                 val url = URL(
-                    "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$encodedKey"
+                    "https://generativelanguage.googleapis.com/v1beta/models/$safeModel:generateContent?key=$encodedKey"
                 )
 
-                val connection =
-                    url.openConnection() as HttpURLConnection
-
+                connection = url.openConnection() as HttpURLConnection
                 connection.requestMethod = "POST"
                 connection.connectTimeout = 30000
-                connection.readTimeout = 120000
+                connection.readTimeout = 180000
                 connection.doOutput = true
 
                 connection.setRequestProperty(
@@ -59,46 +62,68 @@ class GeminiClient(
                             JSONObject().put(
                                 "text",
                                 """
-                                Ты — LyraCODE, интеллектуальный
-                                помощник-программист.
+                                Ты — LyraCODE, интеллектуальный помощник-программист.
 
-                                Твои задачи:
+                                ТВОИ ЗАДАЧИ:
                                 1. Писать полноценный рабочий код.
-                                2. Создавать GUI и приложения.
-                                3. Работать с Lua, Luau, Kotlin,
-                                   JavaScript, Python и C++.
-                                4. Исправлять ошибки.
-                                5. Объяснять технические решения.
-                                6. По возможности предоставлять
-                                   полные файлы вместо фрагментов.
+                                2. Создавать GUI, приложения и игровые системы.
+                                3. Работать с Lua, Luau, Kotlin, JavaScript, Python, C++, Java и другими языками.
+                                4. Исправлять ошибки и объяснять их причины.
+                                5. При запросе полного проекта предоставлять полные файлы.
+                                6. Не выдавать выдуманные результаты тестирования.
+                                7. Отвечать на языке пользователя.
 
-                                Не утверждай, что код проверен запуском,
-                                если фактически он не запускался.
-                                Отвечай на языке пользователя.
+                                ПРАВИЛА ВЫВОДА КОДА:
+                                - Всегда помещай программный код в отдельные Markdown-блоки с указанием языка.
+                                - Используй формат:
+                                  ```lua
+                                  print("Hello")
+                                  ```
+                                - Не смешивай пояснения и код внутри одного блока.
+                                - Если пользователь просит полный файл, не пропускай части файла.
+                                - Не заменяй нужный полный код многоточиями.
+                                - Для нескольких файлов делай отдельный блок для каждого файла.
+                                - Перед блоком указывай имя файла, если оно известно.
+
+                                УРОВЕНЬ МЫШЛЕНИЯ: $level
+
+                                ${effortInstructions(level)}
                                 """
                             )
                         )
                     )
                 }
 
+                val contents = JSONArray()
+
+                synchronized(history) {
+                    for (i in 0 until history.length()) {
+                        contents.put(history.getJSONObject(i))
+                    }
+                }
+
                 val request = JSONObject().apply {
                     put("systemInstruction", systemInstruction)
-                    put("contents", history)
+                    put("contents", contents)
                     put(
                         "generationConfig",
                         JSONObject().apply {
-                            put("temperature", 0.7)
                             put("maxOutputTokens", 8192)
+                            put(
+                                "thinkingConfig",
+                                JSONObject().apply {
+                                    put("thinkingLevel", level)
+                                }
+                            )
                         }
                     )
                 }
 
                 connection.outputStream.use {
-                    it.write(request.toString().toByteArray())
+                    it.write(request.toString().toByteArray(Charsets.UTF_8))
                 }
 
                 val status = connection.responseCode
-
                 val responseStream =
                     if (status in 200..299) {
                         connection.inputStream
@@ -106,22 +131,31 @@ class GeminiClient(
                         connection.errorStream
                     }
 
-                val responseText =
-                    responseStream.bufferedReader().use {
-                        it.readText()
-                    }
+                val responseText = responseStream.bufferedReader().use {
+                    it.readText()
+                }
 
                 if (status !in 200..299) {
-                    throw Exception(
-                        "Gemini API HTTP $status: $responseText"
-                    )
+                    synchronized(history) {
+                        if (history.length() > 0) {
+                            history.remove(history.length() - 1)
+                        }
+                    }
+                    throw Exception("Gemini API HTTP $status: $responseText")
                 }
 
                 val json = JSONObject(responseText)
 
-                val candidates = json.getJSONArray("candidates")
-                val parts = candidates
+                if (!json.has("candidates") ||
+                    json.getJSONArray("candidates").length() == 0
+                ) {
+                    throw Exception("Модель не вернула ответ: $responseText")
+                }
+
+                val candidate = json.getJSONArray("candidates")
                     .getJSONObject(0)
+
+                val parts = candidate
                     .getJSONObject("content")
                     .getJSONArray("parts")
 
@@ -138,27 +172,106 @@ class GeminiClient(
                     throw Exception("Модель вернула пустой ответ")
                 }
 
-                history.put(
-                    JSONObject().apply {
-                        put("role", "model")
-                        put(
-                            "parts",
-                            JSONArray().put(
-                                JSONObject().put("text", result)
+                synchronized(history) {
+                    history.put(
+                        JSONObject().apply {
+                            put("role", "model")
+                            put(
+                                "parts",
+                                JSONArray().put(
+                                    JSONObject().put("text", result)
+                                )
                             )
-                        )
-                    }
-                )
+                        }
+                    )
+                }
 
                 callback(result)
 
-                connection.disconnect()
-
             } catch (e: Exception) {
-                callback(
-                    "Ошибка LyraCODE: ${e.message}"
-                )
+                callback("Ошибка LyraCODE: ${e.message}")
+            } finally {
+                connection?.disconnect()
             }
         }.start()
+    }
+
+    private fun resolveEffort(prompt: String, selected: String): String {
+        return when (selected.uppercase()) {
+            "FAST" -> "MINIMAL"
+            "BALANCED" -> "LOW"
+            "DEEP" -> "MEDIUM"
+            "MAX" -> "HIGH"
+            else -> {
+                val text = prompt.lowercase()
+
+                val complexWords = listOf(
+                    "создай игру",
+                    "создай приложение",
+                    "полный проект",
+                    "архитектура",
+                    "оптимизируй",
+                    "рефакторинг",
+                    "сложная ошибка",
+                    "исправь весь",
+                    "разработай систему",
+                    "мультиплеер",
+                    "многопользователь",
+                    "с нуля",
+                    "полный код",
+                    "несколько файлов",
+                    "алгоритм",
+                    "оптимизация"
+                )
+
+                val simpleWords = listOf(
+                    "что такое",
+                    "переведи",
+                    "привет",
+                    "спасибо",
+                    "сколько будет",
+                    "как дела",
+                    "объясни кратко"
+                )
+
+                when {
+                    complexWords.any { text.contains(it) } -> "HIGH"
+                    simpleWords.any { text.contains(it) } -> "MINIMAL"
+                    prompt.length > 1200 -> "HIGH"
+                    prompt.length > 350 -> "MEDIUM"
+                    else -> "LOW"
+                }
+            }
+        }
+    }
+
+    private fun effortInstructions(level: String): String {
+        return when (level) {
+            "MINIMAL" ->
+                "Отвечай быстро и прямо. Не усложняй простые задачи."
+
+            "LOW" ->
+                "Проверь основные требования. Дай точный и понятный ответ без лишних рассуждений."
+
+            "MEDIUM" ->
+                "Внимательно проанализируй задачу, проверь логику, крайние случаи и возможные ошибки."
+
+            else ->
+                """
+                Используй максимально глубокую доступную обработку.
+                Продумай архитектуру, взаимосвязи компонентов и возможные ошибки.
+                Проверь решение на логические противоречия.
+                При генерации проекта учитывай совместимость файлов и зависимостей.
+                Если есть неопределённость, честно укажи её.
+                """
+        }
+    }
+
+    fun clearHistory() {
+        synchronized(history) {
+            while (history.length() > 0) {
+                history.remove(history.length() - 1)
+            }
+        }
     }
 }
