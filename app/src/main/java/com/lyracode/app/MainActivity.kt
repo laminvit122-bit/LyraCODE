@@ -52,8 +52,8 @@ class MainActivity : Activity() {
 
     private fun refreshClient() {
         val key = prefs.getString("api_key", "") ?: ""
-        val model = prefs.getString("model", "gemini-2.5-flash")
-            ?: "gemini-2.5-flash"
+        val model = prefs.getString("model", "gemini-3.5-flash-lite")
+            ?: "gemini-3.5-flash-lite"
 
         client = if (key.isNotBlank()) {
             GeminiClient(key, model)
