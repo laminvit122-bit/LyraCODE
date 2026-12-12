@@ -6,15 +6,20 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.database.Cursor
 import android.graphics.*
 import android.animation.ValueAnimator
+import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.*
 import android.graphics.drawable.GradientDrawable
+import java.io.ByteArrayOutputStream
 
 class MainActivity : Activity() {
 
@@ -35,6 +40,12 @@ class MainActivity : Activity() {
     private lateinit var mainMoon: MoonView
     private lateinit var emptyPanel: LinearLayout
     private lateinit var effortSpinner: Spinner
+    private lateinit var attachmentContainer: LinearLayout
+
+    private val attachments = mutableListOf<LyraAttachment>()
+
+    private val REQUEST_FILE = 4101
+    private val REQUEST_PHOTO = 4102
 
     private val black = Color.rgb(5, 5, 5)
     private val panel = Color.rgb(19, 19, 19)
@@ -111,10 +122,7 @@ class MainActivity : Activity() {
             text = "LyraCODE"
             textSize = 21f
             setTextColor(white)
-            typeface = Typeface.create(
-                "sans-serif-medium",
-                Typeface.BOLD
-            )
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         })
 
         titleBox.addView(TextView(this).apply {
@@ -135,10 +143,7 @@ class MainActivity : Activity() {
         }
 
         header.addView(logo)
-        header.addView(
-            titleBox,
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
+        header.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(settingsButton)
         root.addView(header)
 
@@ -163,10 +168,7 @@ class MainActivity : Activity() {
         }
 
         mainMoon = MoonView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                dp(155),
-                dp(155)
-            )
+            layoutParams = LinearLayout.LayoutParams(dp(155), dp(155))
         }
 
         emptyPanel.addView(mainMoon)
@@ -188,10 +190,7 @@ class MainActivity : Activity() {
             setLineSpacing(dp(4).toFloat(), 1f)
         })
 
-        chatContainer.addView(
-            emptyPanel,
-            LinearLayout.LayoutParams(-1, -2)
-        )
+        chatContainer.addView(emptyPanel, LinearLayout.LayoutParams(-1, -2))
 
         messages = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -199,11 +198,7 @@ class MainActivity : Activity() {
 
         chatContainer.addView(messages)
         scroll.addView(chatContainer)
-
-        root.addView(
-            scroll,
-            LinearLayout.LayoutParams(-1, 0, 1f)
-        )
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         thinkingPanel = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -214,10 +209,7 @@ class MainActivity : Activity() {
 
         val thinkingMoon = MoonView(this).apply {
             thinking = true
-            layoutParams = LinearLayout.LayoutParams(
-                dp(35),
-                dp(35)
-            )
+            layoutParams = LinearLayout.LayoutParams(dp(35), dp(35))
         }
 
         thinkingText = TextView(this).apply {
@@ -258,21 +250,10 @@ class MainActivity : Activity() {
                     convertView: View?,
                     parent: android.view.ViewGroup
                 ): View {
-                    return (
-                        super.getView(
-                            position,
-                            convertView,
-                            parent
-                        ) as TextView
-                    ).apply {
+                    return (super.getView(position, convertView, parent) as TextView).apply {
                         setTextColor(white)
                         textSize = 13f
-                        setPadding(
-                            dp(12),
-                            dp(9),
-                            dp(12),
-                            dp(9)
-                        )
+                        setPadding(dp(12), dp(9), dp(12), dp(9))
                     }
                 }
 
@@ -281,22 +262,11 @@ class MainActivity : Activity() {
                     convertView: View?,
                     parent: android.view.ViewGroup
                 ): View {
-                    return (
-                        super.getDropDownView(
-                            position,
-                            convertView,
-                            parent
-                        ) as TextView
-                    ).apply {
+                    return (super.getDropDownView(position, convertView, parent) as TextView).apply {
                         setTextColor(white)
                         setBackgroundColor(panel)
                         textSize = 14f
-                        setPadding(
-                            dp(14),
-                            dp(12),
-                            dp(14),
-                            dp(12)
-                        )
+                        setPadding(dp(14), dp(12), dp(14), dp(12))
                     }
                 }
             }
@@ -304,44 +274,55 @@ class MainActivity : Activity() {
             adapter.setDropDownViewResource(
                 android.R.layout.simple_spinner_dropdown_item
             )
-
             this.adapter = adapter
 
             val saved = prefs.getString("effort", "AUTO") ?: "AUTO"
             setSelection(effortValues.indexOf(saved).coerceAtLeast(0))
 
-            onItemSelectedListener =
-                object : AdapterView.OnItemSelectedListener {
-
-                    override fun onItemSelected(
-                        parent: AdapterView<*>?,
-                        view: View?,
-                        position: Int,
-                        id: Long
-                    ) {
-                        prefs.edit()
-                            .putString("effort", effortValues[position])
-                            .apply()
-                    }
-
-                    override fun onNothingSelected(
-                        parent: AdapterView<*>?
-                    ) {}
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(
+                    parent: AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long
+                ) {
+                    prefs.edit().putString("effort", effortValues[position]).apply()
                 }
+
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+            }
         }
 
         bottomContainer.addView(effortTitle)
-
         bottomContainer.addView(
             effortSpinner,
             LinearLayout.LayoutParams(-1, dp(43)).apply {
-                bottomMargin = dp(9)
+                bottomMargin = dp(8)
             }
         )
+
+        attachmentContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(dp(2), dp(3), dp(2), dp(7))
+        }
+        bottomContainer.addView(attachmentContainer)
 
         val inputRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val addButton = TextView(this).apply {
+            text = "+"
+            textSize = 29f
+            gravity = Gravity.CENTER
+            setTextColor(white)
+            background = rounded(panelLight, 16)
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(49)).apply {
+                marginEnd = dp(7)
+            }
+            setOnClickListener { showAttachmentMenu() }
         }
 
         input = EditText(this).apply {
@@ -354,17 +335,13 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(12), dp(12), dp(12))
             background = rounded(panelLight, 18)
             imeOptions = EditorInfo.IME_ACTION_SEND
-
-            inputType = InputType.TYPE_CLASS_TEXT or
-                InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
 
             setOnEditorActionListener { _, action, _ ->
                 if (action == EditorInfo.IME_ACTION_SEND) {
                     sendMessage()
                     true
-                } else {
-                    false
-                }
+                } else false
             }
         }
 
@@ -374,21 +351,19 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setTextColor(black)
             background = rounded(white, 17)
-            layoutParams = LinearLayout.LayoutParams(
-                dp(49),
-                dp(49)
-            )
+            layoutParams = LinearLayout.LayoutParams(dp(49), dp(49))
             setOnClickListener { sendMessage() }
         }
 
+        inputRow.addView(addButton)
         inputRow.addView(
             input,
             LinearLayout.LayoutParams(0, -2, 1f).apply {
-                marginEnd = dp(9)
+                marginEnd = dp(7)
             }
         )
-
         inputRow.addView(sendButton)
+
         bottomContainer.addView(inputRow)
         root.addView(bottomContainer)
 
@@ -405,25 +380,243 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
+    private fun showAttachmentMenu() {
+        AlertDialog.Builder(this)
+            .setTitle("Добавить вложение")
+            .setItems(arrayOf("Файлы", "Фото")) { _, which ->
+                if (which == 0) openFilePicker() else openPhotoPicker()
+            }
+            .show()
+    }
+
+    private fun openFilePicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf(
+                    "text/*",
+                    "application/json",
+                    "application/xml",
+                    "application/javascript"
+                )
+            )
+        }
+        startActivityForResult(intent, REQUEST_FILE)
+    }
+
+    private fun openPhotoPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+        }
+        startActivityForResult(intent, REQUEST_PHOTO)
+    }
+
+    @Deprecated("Using document picker request codes for compatibility")
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?
+    ) {
+        super.onActivityResult(requestCode, resultCode, data)
+
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+
+        try {
+            val attachment = readAttachment(uri, requestCode == REQUEST_PHOTO)
+            if (attachment == null) return
+
+            if (attachments.size >= 5) {
+                toast("Можно добавить не более 5 вложений")
+                return
+            }
+
+            attachments.add(attachment)
+            refreshAttachmentPreview()
+            toast("Добавлено: ${attachment.name}")
+        } catch (e: Exception) {
+            toast("Не удалось открыть файл: ${e.message}")
+        }
+    }
+
+    private fun readAttachment(uri: Uri, photoPicker: Boolean): LyraAttachment? {
+        val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+        val name = getDisplayName(uri) ?: "attachment"
+
+        val image = mime.startsWith("image/")
+        if (photoPicker && !image) {
+            toast("Выбери изображение")
+            return null
+        }
+
+        val extension = name.substringAfterLast('.', "").lowercase()
+        val allowedImages = setOf("jpg", "jpeg", "png", "webp")
+        val allowedText = setOf(
+            "txt", "kt", "java", "py", "js", "ts", "json",
+            "xml", "html", "css", "md", "lua", "luau",
+            "cpp", "c", "h", "hpp", "cs", "sql", "sh",
+            "gradle", "properties", "yaml", "yml", "toml",
+            "svg", "log", "bat"
+        )
+
+        if (image && extension !in allowedImages &&
+            mime !in listOf("image/jpeg", "image/png", "image/webp")
+        ) {
+            toast("Поддерживаются JPG, PNG и WEBP")
+            return null
+        }
+
+        if (!image && extension !in allowedText &&
+            !mime.startsWith("text/") &&
+            mime !in listOf(
+                "application/json",
+                "application/xml",
+                "application/javascript"
+            )
+        ) {
+            toast("Этот формат пока не поддерживается")
+            return null
+        }
+
+        val maxSize = if (image) 8L * 1024 * 1024 else 1024L * 1024
+        val bytes = contentResolver.openInputStream(uri)?.use { stream ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0L
+
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > maxSize) {
+                    throw Exception(
+                        if (image) "Фото больше 8 МБ" else "Файл больше 1 МБ"
+                    )
+                }
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        } ?: throw Exception("Файл недоступен")
+
+        if (bytes.isEmpty()) {
+            toast("Файл пустой")
+            return null
+        }
+
+        return LyraAttachment(
+            name = name,
+            mimeType = if (image) mime else "text/plain",
+            data = bytes,
+            isImage = image
+        )
+    }
+
+    private fun getDisplayName(uri: Uri): String? {
+        var cursor: Cursor? = null
+        return try {
+            cursor = contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )
+            if (cursor != null && cursor.moveToFirst()) {
+                cursor.getString(
+                    cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)
+                )
+            } else null
+        } finally {
+            cursor?.close()
+        }
+    }
+
+    private fun refreshAttachmentPreview() {
+        attachmentContainer.removeAllViews()
+
+        if (attachments.isEmpty()) {
+            attachmentContainer.visibility = View.GONE
+            return
+        }
+
+        attachmentContainer.visibility = View.VISIBLE
+
+        attachments.forEachIndexed { index, attachment ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(panelLight, 10)
+                setPadding(dp(10), dp(7), dp(7), dp(7))
+            }
+
+            val icon = if (attachment.isImage) "▧" else "▤"
+
+            val name = TextView(this).apply {
+                text = "$icon  ${attachment.name}"
+                textSize = 12f
+                setTextColor(white)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            }
+
+            val remove = TextView(this).apply {
+                text = "×"
+                textSize = 23f
+                gravity = Gravity.CENTER
+                setTextColor(grey)
+                setPadding(dp(12), 0, dp(5), 0)
+                setOnClickListener {
+                    attachments.removeAt(index)
+                    refreshAttachmentPreview()
+                }
+            }
+
+            row.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(remove)
+            attachmentContainer.addView(
+                row,
+                LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(5)
+                }
+            )
+        }
+    }
+
     private fun sendMessage() {
         if (busy) return
 
         val prompt = input.text.toString().trim()
-        if (prompt.isEmpty()) return
+        if (prompt.isEmpty() && attachments.isEmpty()) return
 
         val ai = client
-
         if (ai == null) {
-            addMessage(
-                "Сначала добавь API-ключ в настройках LyraCODE.",
-                false
-            )
+            addMessage("Сначала добавь API-ключ в настройках LyraCODE.", false)
             return
         }
 
+        val selectedAttachments = attachments.toList()
+        val actualPrompt = prompt.ifBlank {
+            "Проанализируй прикреплённые материалы. Объясни, что в них содержится."
+        }
+
+        val displayText = buildString {
+            if (prompt.isNotBlank()) append(prompt)
+            if (selectedAttachments.isNotEmpty()) {
+                if (isNotEmpty()) append("\n\n")
+                append("Вложения:\n")
+                append(selectedAttachments.joinToString("\n") { "📎 ${it.name}" })
+            }
+        }
+
         input.text.clear()
+        attachments.clear()
+        refreshAttachmentPreview()
+
         emptyPanel.visibility = View.GONE
-        addMessage(prompt, true)
+        addMessage(displayText, true)
 
         busy = true
         thinkingPanel.visibility = View.VISIBLE
@@ -433,10 +626,7 @@ class MainActivity : Activity() {
         effortSpinner.isEnabled = false
 
         val selectedEffort = effortValues[
-            effortSpinner.selectedItemPosition.coerceIn(
-                0,
-                effortValues.lastIndex
-            )
+            effortSpinner.selectedItemPosition.coerceIn(0, effortValues.lastIndex)
         ]
 
         thinkingText.text = when (selectedEffort) {
@@ -447,7 +637,7 @@ class MainActivity : Activity() {
             else -> "Определяю сложность запроса..."
         }
 
-        ai.send(prompt, selectedEffort) { answer ->
+        ai.send(actualPrompt, selectedEffort, selectedAttachments) { answer ->
             runOnUiThread {
                 addMessage(answer, false)
 
@@ -469,7 +659,6 @@ class MainActivity : Activity() {
         }
     }
 
-    // ИСПРАВЛЕНО: обычный текст больше не добавляется дважды.
     private fun addMessage(text: String, isUser: Boolean) {
         if (isUser) {
             addTextBubble(text, true)
@@ -479,43 +668,27 @@ class MainActivity : Activity() {
         val pattern = Regex(
             "```([A-Za-z0-9_+.#-]*)[ \\t]*\\n([\\s\\S]*?)```"
         )
-
         val matches = pattern.findAll(text).toList()
 
-        // Если блоков кода нет — показываем ответ ровно один раз.
         if (matches.isEmpty()) {
             addTextBubble(text, false)
             return
         }
 
         var lastIndex = 0
-
         for (match in matches) {
-            val before = text.substring(
-                lastIndex,
-                match.range.first
-            )
+            val before = text.substring(lastIndex, match.range.first)
+            if (before.isNotBlank()) addTextBubble(before.trim(), false)
 
-            if (before.isNotBlank()) {
-                addTextBubble(before.trim(), false)
-            }
-
-            val language = match.groupValues[1].ifBlank {
-                "CODE"
-            }
-
+            val language = match.groupValues[1].ifBlank { "CODE" }
             val code = match.groupValues[2].trimEnd('\n', '\r')
-
             addCodeBlock(language, code)
 
             lastIndex = match.range.last + 1
         }
 
         val remaining = text.substring(lastIndex)
-
-        if (remaining.isNotBlank()) {
-            addTextBubble(remaining.trim(), false)
-        }
+        if (remaining.isNotBlank()) addTextBubble(remaining.trim(), false)
     }
 
     private fun addTextBubble(text: String, isUser: Boolean) {
@@ -524,12 +697,7 @@ class MainActivity : Activity() {
             textSize = 15f
             setTextColor(if (isUser) black else white)
             setPadding(dp(15), dp(12), dp(15), dp(12))
-
-            background = rounded(
-                if (isUser) white else panelLight,
-                17
-            )
-
+            background = rounded(if (isUser) white else panelLight, 17)
             setTextIsSelectable(true)
             maxWidth = resources.displayMetrics.widthPixels * 4 / 5
         }
@@ -544,9 +712,7 @@ class MainActivity : Activity() {
         messages.addView(wrapper)
         animateView(bubble)
 
-        scroll.post {
-            scroll.fullScroll(View.FOCUS_DOWN)
-        }
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
     private fun addCodeBlock(language: String, code: String) {
@@ -583,31 +749,21 @@ class MainActivity : Activity() {
                 ) as ClipboardManager
 
                 clipboard.setPrimaryClip(
-                    ClipData.newPlainText(
-                        "LyraCODE code",
-                        code
-                    )
+                    ClipData.newPlainText("LyraCODE code", code)
                 )
 
                 text = "✓ Скопировано"
-
                 Toast.makeText(
                     this@MainActivity,
                     "Код скопирован",
                     Toast.LENGTH_SHORT
                 ).show()
 
-                postDelayed({
-                    text = "▢  Копировать"
-                }, 1600)
+                postDelayed({ text = "▢  Копировать" }, 1600)
             }
         }
 
-        header.addView(
-            languageText,
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
-
+        header.addView(languageText, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(copyButton)
         card.addView(header)
 
@@ -633,30 +789,18 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.START
             setPadding(0, dp(6), 0, dp(6))
-
-            addView(
-                card,
-                LinearLayout.LayoutParams(-1, -2)
-            )
+            addView(card, LinearLayout.LayoutParams(-1, -2))
         }
 
         messages.addView(wrapper)
         animateView(card)
-
-        scroll.post {
-            scroll.fullScroll(View.FOCUS_DOWN)
-        }
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
     private fun animateView(view: View) {
         view.alpha = 0f
         view.translationY = dp(8).toFloat()
-
-        view.animate()
-            .alpha(1f)
-            .translationY(0f)
-            .setDuration(250)
-            .start()
+        view.animate().alpha(1f).translationY(0f).setDuration(250).start()
     }
 
     private fun showSettings() {
@@ -669,10 +813,8 @@ class MainActivity : Activity() {
             hint = "Gemini API key"
             setTextColor(white)
             setHintTextColor(grey)
-
             inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_VARIATION_PASSWORD
-
             setText(prefs.getString("api_key", ""))
             background = rounded(panelLight, 12)
             setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -682,14 +824,7 @@ class MainActivity : Activity() {
             hint = "Model ID"
             setTextColor(white)
             setHintTextColor(grey)
-
-            setText(
-                prefs.getString(
-                    "model",
-                    "gemini-3.5-flash-lite"
-                )
-            )
-
+            setText(prefs.getString("model", "gemini-3.5-flash-lite"))
             background = rounded(panelLight, 12)
             setPadding(dp(12), dp(12), dp(12), dp(12))
         }
@@ -699,7 +834,6 @@ class MainActivity : Activity() {
             textSize = 11f
             setTextColor(grey)
         })
-
         container.addView(keyInput)
 
         container.addView(TextView(this).apply {
@@ -708,7 +842,6 @@ class MainActivity : Activity() {
             setTextColor(grey)
             setPadding(0, dp(15), 0, dp(5))
         })
-
         container.addView(modelInput)
 
         val dialog = AlertDialog.Builder(this)
@@ -719,49 +852,35 @@ class MainActivity : Activity() {
             .create()
 
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener {
-                    val key = keyInput.text.toString().trim()
-                    val model = modelInput.text.toString().trim()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val key = keyInput.text.toString().trim()
+                val model = modelInput.text.toString().trim()
 
-                    if (key.isEmpty() || model.isEmpty()) {
-                        Toast.makeText(
-                            this,
-                            "Заполни оба поля",
-                            Toast.LENGTH_SHORT
-                        ).show()
-
-                        return@setOnClickListener
-                    }
-
-                    prefs.edit()
-                        .putString("api_key", key)
-                        .putString("model", model)
-                        .apply()
-
-                    refreshClient()
-
-                    Toast.makeText(
-                        this,
-                        "Настройки сохранены",
-                        Toast.LENGTH_SHORT
-                    ).show()
-
-                    dialog.dismiss()
+                if (key.isEmpty() || model.isEmpty()) {
+                    Toast.makeText(this, "Заполни оба поля", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
                 }
+
+                prefs.edit()
+                    .putString("api_key", key)
+                    .putString("model", model)
+                    .apply()
+
+                refreshClient()
+                Toast.makeText(this, "Настройки сохранены", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
         }
 
         dialog.show()
-
-        dialog.window?.setBackgroundDrawable(
-            rounded(Color.rgb(15, 15, 15), 20)
-        )
+        dialog.window?.setBackgroundDrawable(rounded(Color.rgb(15, 15, 15), 20))
     }
 
-    private fun rounded(
-        color: Int,
-        radius: Int
-    ): GradientDrawable {
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun rounded(color: Int, radius: Int): GradientDrawable {
         return GradientDrawable().apply {
             setColor(color)
             cornerRadius = dp(radius).toFloat()
@@ -769,15 +888,10 @@ class MainActivity : Activity() {
     }
 
     private fun dp(value: Int): Int {
-        return (
-            value * resources.displayMetrics.density
-        ).toInt()
+        return (value * resources.displayMetrics.density).toInt()
     }
 }
 
-/**
- * Анимированный символ LyraCODE.
- */
 class MoonView(context: Context) : View(context) {
 
     var thinking = false
@@ -801,12 +915,10 @@ class MoonView(context: Context) : View(context) {
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = if (thinking) 1800L else 4200L
             repeatCount = ValueAnimator.INFINITE
-
             addUpdateListener {
                 progress = it.animatedValue as Float
                 invalidate()
             }
-
             start()
         }
     }
@@ -819,13 +931,9 @@ class MoonView(context: Context) : View(context) {
         val radius = minOf(width, height) * 0.29f
 
         val pulse = if (thinking) {
-            1f + 0.035f * kotlin.math.sin(
-                progress * Math.PI * 2
-            ).toFloat()
+            1f + 0.035f * kotlin.math.sin(progress * Math.PI * 2).toFloat()
         } else {
-            1f + 0.018f * kotlin.math.sin(
-                progress * Math.PI * 2
-            ).toFloat()
+            1f + 0.018f * kotlin.math.sin(progress * Math.PI * 2).toFloat()
         }
 
         val r = radius * pulse
@@ -833,23 +941,13 @@ class MoonView(context: Context) : View(context) {
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.2f
         paint.color = Color.argb(35, 255, 255, 255)
-
-        canvas.drawCircle(
-            cx,
-            cy,
-            r * 1.45f,
-            paint
-        )
+        canvas.drawCircle(cx, cy, r * 1.45f, paint)
 
         paint.color = Color.argb(65, 255, 255, 255)
         paint.strokeWidth = 1f
-
         canvas.drawOval(
-            cx - r * 1.7f,
-            cy - r * 0.55f,
-            cx + r * 1.7f,
-            cy + r * 0.55f,
-            paint
+            cx - r * 1.7f, cy - r * 0.55f,
+            cx + r * 1.7f, cy + r * 0.55f, paint
         )
 
         paint.color = Color.WHITE
@@ -861,41 +959,16 @@ class MoonView(context: Context) : View(context) {
         val leftX = cx - r * 0.35f
         val rightX = cx + r * 0.35f
 
-        canvas.drawLine(
-            leftX,
-            wireStart,
-            leftX - r * 0.12f,
-            wireStart + wireLength,
-            paint
-        )
-
-        canvas.drawLine(
-            rightX,
-            wireStart,
-            rightX + r * 0.12f,
-            wireStart + wireLength,
-            paint
-        )
-
-        canvas.drawLine(
-            cx,
-            wireStart + r * 0.05f,
-            cx,
-            wireStart + wireLength * 1.15f,
-            paint
-        )
+        canvas.drawLine(leftX, wireStart, leftX - r * 0.12f, wireStart + wireLength, paint)
+        canvas.drawLine(rightX, wireStart, rightX + r * 0.12f, wireStart + wireLength, paint)
+        canvas.drawLine(cx, wireStart + r * 0.05f, cx, wireStart + wireLength * 1.15f, paint)
 
         paint.style = Paint.Style.FILL
-
         paint.shader = RadialGradient(
             cx - r * 0.25f,
             cy - r * 0.3f,
             r * 1.5f,
-            intArrayOf(
-                Color.WHITE,
-                Color.rgb(225, 225, 225),
-                Color.rgb(135, 135, 135)
-            ),
+            intArrayOf(Color.WHITE, Color.rgb(225, 225, 225), Color.rgb(135, 135, 135)),
             null,
             Shader.TileMode.CLAMP
         )
@@ -904,59 +977,24 @@ class MoonView(context: Context) : View(context) {
         paint.shader = null
 
         paint.color = Color.rgb(190, 190, 190)
-
-        canvas.drawCircle(
-            cx + r * 0.48f,
-            cy - r * 0.08f,
-            r * 0.83f,
-            paint
-        )
+        canvas.drawCircle(cx + r * 0.48f, cy - r * 0.08f, r * 0.83f, paint)
 
         paint.color = Color.WHITE
-
-        canvas.drawCircle(
-            cx - r * 0.15f,
-            cy - r * 0.18f,
-            r * 0.91f,
-            paint
-        )
+        canvas.drawCircle(cx - r * 0.15f, cy - r * 0.18f, r * 0.91f, paint)
 
         paint.color = Color.argb(45, 80, 80, 80)
-
-        canvas.drawCircle(
-            cx - r * 0.35f,
-            cy + r * 0.20f,
-            r * 0.12f,
-            paint
-        )
-
-        canvas.drawCircle(
-            cx + r * 0.28f,
-            cy + r * 0.38f,
-            r * 0.08f,
-            paint
-        )
+        canvas.drawCircle(cx - r * 0.35f, cy + r * 0.20f, r * 0.12f, paint)
+        canvas.drawCircle(cx + r * 0.28f, cy + r * 0.38f, r * 0.08f, paint)
 
         paint.color = Color.WHITE
-
         val angle = progress * Math.PI * 2
         val orbitRadius = r * 1.45f
+        val dotX = cx + kotlin.math.cos(angle).toFloat() * orbitRadius
+        val dotY = cy + kotlin.math.sin(angle).toFloat() * orbitRadius * 0.5f
 
-        val dotX = cx +
-            kotlin.math.cos(angle).toFloat() * orbitRadius
-
-        val dotY = cy +
-            kotlin.math.sin(angle).toFloat() * orbitRadius * 0.5f
-
-        canvas.drawCircle(
-            dotX,
-            dotY,
-            maxOf(2f, width * 0.025f),
-            paint
-        )
+        canvas.drawCircle(dotX, dotY, maxOf(2f, width * 0.025f), paint)
 
         paint.color = Color.LTGRAY
-
         val secondAngle = angle + Math.PI
 
         canvas.drawCircle(
@@ -967,27 +1005,9 @@ class MoonView(context: Context) : View(context) {
         )
 
         paint.color = Color.WHITE
-
-        canvas.drawCircle(
-            leftX - r * 0.12f,
-            wireStart + wireLength,
-            r * 0.075f,
-            paint
-        )
-
-        canvas.drawCircle(
-            rightX + r * 0.12f,
-            wireStart + wireLength,
-            r * 0.075f,
-            paint
-        )
-
-        canvas.drawCircle(
-            cx,
-            wireStart + wireLength * 1.15f,
-            r * 0.075f,
-            paint
-        )
+        canvas.drawCircle(leftX - r * 0.12f, wireStart + wireLength, r * 0.075f, paint)
+        canvas.drawCircle(rightX + r * 0.12f, wireStart + wireLength, r * 0.075f, paint)
+        canvas.drawCircle(cx, wireStart + wireLength * 1.15f, r * 0.075f, paint)
     }
 
     override fun onDetachedFromWindow() {
