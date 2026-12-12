@@ -13,13 +13,16 @@ import android.animation.ValueAnimator
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.speech.RecognizerIntent
 import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.*
 import android.graphics.drawable.GradientDrawable
 import java.io.ByteArrayOutputStream
+import java.util.Locale
 
 class MainActivity : Activity() {
 
@@ -46,6 +49,7 @@ class MainActivity : Activity() {
 
     private val REQUEST_FILE = 4101
     private val REQUEST_PHOTO = 4102
+    private val REQUEST_VOICE = 4103
 
     private val black = Color.rgb(5, 5, 5)
     private val panel = Color.rgb(19, 19, 19)
@@ -79,15 +83,10 @@ class MainActivity : Activity() {
     private fun refreshClient() {
         val key = prefs.getString("api_key", "") ?: ""
 
-        var model = prefs.getString(
+        val model = prefs.getString(
             "model",
             "gemini-3.5-flash-lite"
         ) ?: "gemini-3.5-flash-lite"
-
-        if (model == "gemini-2.5-flash") {
-            model = "gemini-3.5-flash-lite"
-            prefs.edit().putString("model", model).apply()
-        }
 
         client = if (key.isNotBlank()) {
             GeminiClient(key, model)
@@ -306,6 +305,7 @@ class MainActivity : Activity() {
             visibility = View.GONE
             setPadding(dp(2), dp(3), dp(2), dp(7))
         }
+
         bottomContainer.addView(attachmentContainer)
 
         val inputRow = LinearLayout(this).apply {
@@ -319,10 +319,22 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setTextColor(white)
             background = rounded(panelLight, 16)
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(49)).apply {
-                marginEnd = dp(7)
+            layoutParams = LinearLayout.LayoutParams(dp(43), dp(49)).apply {
+                marginEnd = dp(5)
             }
             setOnClickListener { showAttachmentMenu() }
+        }
+
+        val micButton = TextView(this).apply {
+            text = "🎙"
+            textSize = 19f
+            gravity = Gravity.CENTER
+            setTextColor(white)
+            background = rounded(panelLight, 16)
+            layoutParams = LinearLayout.LayoutParams(dp(43), dp(49)).apply {
+                marginEnd = dp(5)
+            }
+            setOnClickListener { startVoiceInput() }
         }
 
         input = EditText(this).apply {
@@ -332,7 +344,7 @@ class MainActivity : Activity() {
             textSize = 15f
             maxLines = 5
             minLines = 1
-            setPadding(dp(16), dp(12), dp(12), dp(12))
+            setPadding(dp(13), dp(12), dp(10), dp(12))
             background = rounded(panelLight, 18)
             imeOptions = EditorInfo.IME_ACTION_SEND
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -351,15 +363,16 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setTextColor(black)
             background = rounded(white, 17)
-            layoutParams = LinearLayout.LayoutParams(dp(49), dp(49))
+            layoutParams = LinearLayout.LayoutParams(dp(45), dp(49))
             setOnClickListener { sendMessage() }
         }
 
         inputRow.addView(addButton)
+        inputRow.addView(micButton)
         inputRow.addView(
             input,
             LinearLayout.LayoutParams(0, -2, 1f).apply {
-                marginEnd = dp(7)
+                marginEnd = dp(5)
             }
         )
         inputRow.addView(sendButton)
@@ -378,6 +391,25 @@ class MainActivity : Activity() {
         })
 
         setContentView(root)
+    }
+
+    private fun startVoiceInput() {
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                )
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Locale.getDefault().toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Говорите...")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+
+            startActivityForResult(intent, REQUEST_VOICE)
+        } catch (e: Exception) {
+            toast("Голосовой ввод недоступен на этом устройстве")
+        }
     }
 
     private fun showAttachmentMenu() {
@@ -423,6 +455,23 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
 
         if (resultCode != RESULT_OK) return
+
+        if (requestCode == REQUEST_VOICE) {
+            val spoken = data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+
+            if (!spoken.isNullOrBlank()) {
+                val current = input.text.toString()
+                val separator = if (current.isBlank()) "" else " "
+                input.setText(current + separator + spoken)
+                input.setSelection(input.text.length)
+            } else {
+                toast("Не удалось распознать речь")
+            }
+            return
+        }
+
         val uri = data?.data ?: return
 
         try {
@@ -482,6 +531,7 @@ class MainActivity : Activity() {
         }
 
         val maxSize = if (image) 8L * 1024 * 1024 else 1024L * 1024
+
         val bytes = contentResolver.openInputStream(uri)?.use { stream ->
             val output = ByteArrayOutputStream()
             val buffer = ByteArray(8192)
@@ -490,6 +540,7 @@ class MainActivity : Activity() {
             while (true) {
                 val count = stream.read(buffer)
                 if (count < 0) break
+
                 total += count
                 if (total > maxSize) {
                     throw Exception(
@@ -498,6 +549,7 @@ class MainActivity : Activity() {
                 }
                 output.write(buffer, 0, count)
             }
+
             output.toByteArray()
         } ?: throw Exception("Файл недоступен")
 
@@ -516,6 +568,7 @@ class MainActivity : Activity() {
 
     private fun getDisplayName(uri: Uri): String? {
         var cursor: Cursor? = null
+
         return try {
             cursor = contentResolver.query(
                 uri,
@@ -524,6 +577,7 @@ class MainActivity : Activity() {
                 null,
                 null
             )
+
             if (cursor != null && cursor.moveToFirst()) {
                 cursor.getString(
                     cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)
@@ -544,7 +598,71 @@ class MainActivity : Activity() {
 
         attachmentContainer.visibility = View.VISIBLE
 
-        attachments.forEachIndexed { index, attachment ->
+        val imageAttachments = attachments.filter { it.isImage }
+        val fileAttachments = attachments.filter { !it.isImage }
+
+        if (imageAttachments.isNotEmpty()) {
+            val horizontalScroll = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+            }
+
+            val imageRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+
+            imageAttachments.forEach { attachment ->
+                val imageCard = FrameLayout(this).apply {
+                    background = rounded(panelLight, 12)
+                    clipToOutline = true
+                    layoutParams = LinearLayout.LayoutParams(dp(82), dp(82)).apply {
+                        marginEnd = dp(8)
+                    }
+                }
+
+                val imageView = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setImageBitmap(createThumbnail(attachment.data))
+                    layoutParams = FrameLayout.LayoutParams(-1, -1)
+                    setOnClickListener {
+                        showLargeImage(attachment)
+                    }
+                }
+
+                val removeButton = TextView(this).apply {
+                    text = "×"
+                    textSize = 21f
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                    background = rounded(Color.argb(210, 20, 20, 20), 30)
+                    layoutParams = FrameLayout.LayoutParams(dp(27), dp(27)).apply {
+                        gravity = Gravity.TOP or Gravity.END
+                        setMargins(0, dp(4), dp(4), 0)
+                    }
+
+                    setOnClickListener {
+                        attachments.remove(attachment)
+                        refreshAttachmentPreview()
+                    }
+                }
+
+                imageCard.addView(imageView)
+                imageCard.addView(removeButton)
+                imageRow.addView(imageCard)
+            }
+
+            horizontalScroll.addView(imageRow)
+
+            attachmentContainer.addView(
+                horizontalScroll,
+                LinearLayout.LayoutParams(-1, dp(88)).apply {
+                    bottomMargin = dp(5)
+                }
+            )
+        }
+
+        fileAttachments.forEach { attachment ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -552,14 +670,12 @@ class MainActivity : Activity() {
                 setPadding(dp(10), dp(7), dp(7), dp(7))
             }
 
-            val icon = if (attachment.isImage) "▧" else "▤"
-
             val name = TextView(this).apply {
-                text = "$icon  ${attachment.name}"
+                text = "▤  ${attachment.name}"
                 textSize = 12f
                 setTextColor(white)
                 maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+                ellipsize = TextUtils.TruncateAt.MIDDLE
             }
 
             val remove = TextView(this).apply {
@@ -568,14 +684,16 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 setTextColor(grey)
                 setPadding(dp(12), 0, dp(5), 0)
+
                 setOnClickListener {
-                    attachments.removeAt(index)
+                    attachments.remove(attachment)
                     refreshAttachmentPreview()
                 }
             }
 
             row.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(remove)
+
             attachmentContainer.addView(
                 row,
                 LinearLayout.LayoutParams(-1, -2).apply {
@@ -583,6 +701,87 @@ class MainActivity : Activity() {
                 }
             )
         }
+    }
+
+    private fun createThumbnail(bytes: ByteArray): Bitmap? {
+        return try {
+            val options = BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+
+            options.inSampleSize = calculateInSampleSize(
+                options,
+                180,
+                180
+            )
+            options.inJustDecodeBounds = false
+
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun calculateInSampleSize(
+        options: BitmapFactory.Options,
+        reqWidth: Int,
+        reqHeight: Int
+    ): Int {
+        val height = options.outHeight
+        val width = options.outWidth
+        var sampleSize = 1
+
+        if (height > reqHeight || width > reqWidth) {
+            var halfHeight = height / 2
+            var halfWidth = width / 2
+
+            while (
+                halfHeight / sampleSize >= reqHeight &&
+                halfWidth / sampleSize >= reqWidth
+            ) {
+                sampleSize *= 2
+            }
+        }
+
+        return sampleSize.coerceAtLeast(1)
+    }
+
+    private fun showLargeImage(attachment: LyraAttachment) {
+        val imageView = ImageView(this).apply {
+            setImageBitmap(
+                BitmapFactory.decodeByteArray(
+                    attachment.data,
+                    0,
+                    attachment.data.size
+                )
+            )
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+        }
+
+        val container = FrameLayout(this).apply {
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            addView(
+                imageView,
+                FrameLayout.LayoutParams(-1, -1)
+            )
+        }
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(attachment.name)
+            .setView(container)
+            .setPositiveButton("Закрыть", null)
+            .create()
+
+        dialog.setOnShowListener {
+            val width = (resources.displayMetrics.widthPixels * 0.94f).toInt()
+            val height = (resources.displayMetrics.heightPixels * 0.72f).toInt()
+            dialog.window?.setLayout(width, height)
+        }
+
+        dialog.show()
     }
 
     private fun sendMessage() {
@@ -598,12 +797,14 @@ class MainActivity : Activity() {
         }
 
         val selectedAttachments = attachments.toList()
+
         val actualPrompt = prompt.ifBlank {
             "Проанализируй прикреплённые материалы. Объясни, что в них содержится."
         }
 
         val displayText = buildString {
             if (prompt.isNotBlank()) append(prompt)
+
             if (selectedAttachments.isNotEmpty()) {
                 if (isNotEmpty()) append("\n\n")
                 append("Вложения:\n")
@@ -668,6 +869,7 @@ class MainActivity : Activity() {
         val pattern = Regex(
             "```([A-Za-z0-9_+.#-]*)[ \\t]*\\n([\\s\\S]*?)```"
         )
+
         val matches = pattern.findAll(text).toList()
 
         if (matches.isEmpty()) {
@@ -676,14 +878,15 @@ class MainActivity : Activity() {
         }
 
         var lastIndex = 0
+
         for (match in matches) {
             val before = text.substring(lastIndex, match.range.first)
             if (before.isNotBlank()) addTextBubble(before.trim(), false)
 
             val language = match.groupValues[1].ifBlank { "CODE" }
             val code = match.groupValues[2].trimEnd('\n', '\r')
-            addCodeBlock(language, code)
 
+            addCodeBlock(language, code)
             lastIndex = match.range.last + 1
         }
 
@@ -712,7 +915,9 @@ class MainActivity : Activity() {
         messages.addView(wrapper)
         animateView(bubble)
 
-        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        scroll.post {
+            scroll.fullScroll(View.FOCUS_DOWN)
+        }
     }
 
     private fun addCodeBlock(language: String, code: String) {
@@ -753,13 +958,16 @@ class MainActivity : Activity() {
                 )
 
                 text = "✓ Скопировано"
+
                 Toast.makeText(
                     this@MainActivity,
                     "Код скопирован",
                     Toast.LENGTH_SHORT
                 ).show()
 
-                postDelayed({ text = "▢  Копировать" }, 1600)
+                postDelayed({
+                    text = "▢  Копировать"
+                }, 1600)
             }
         }
 
@@ -794,13 +1002,20 @@ class MainActivity : Activity() {
 
         messages.addView(wrapper)
         animateView(card)
-        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+
+        scroll.post {
+            scroll.fullScroll(View.FOCUS_DOWN)
+        }
     }
 
     private fun animateView(view: View) {
         view.alpha = 0f
         view.translationY = dp(8).toFloat()
-        view.animate().alpha(1f).translationY(0f).setDuration(250).start()
+        view.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(250)
+            .start()
     }
 
     private fun showSettings() {
@@ -834,6 +1049,7 @@ class MainActivity : Activity() {
             textSize = 11f
             setTextColor(grey)
         })
+
         container.addView(keyInput)
 
         container.addView(TextView(this).apply {
@@ -842,6 +1058,7 @@ class MainActivity : Activity() {
             setTextColor(grey)
             setPadding(0, dp(15), 0, dp(5))
         })
+
         container.addView(modelInput)
 
         val dialog = AlertDialog.Builder(this)
@@ -857,7 +1074,11 @@ class MainActivity : Activity() {
                 val model = modelInput.text.toString().trim()
 
                 if (key.isEmpty() || model.isEmpty()) {
-                    Toast.makeText(this, "Заполни оба поля", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        this,
+                        "Заполни оба поля",
+                        Toast.LENGTH_SHORT
+                    ).show()
                     return@setOnClickListener
                 }
 
@@ -867,13 +1088,21 @@ class MainActivity : Activity() {
                     .apply()
 
                 refreshClient()
-                Toast.makeText(this, "Настройки сохранены", Toast.LENGTH_SHORT).show()
+
+                Toast.makeText(
+                    this,
+                    "Настройки сохранены",
+                    Toast.LENGTH_SHORT
+                ).show()
+
                 dialog.dismiss()
             }
         }
 
         dialog.show()
-        dialog.window?.setBackgroundDrawable(rounded(Color.rgb(15, 15, 15), 20))
+        dialog.window?.setBackgroundDrawable(
+            rounded(Color.rgb(15, 15, 15), 20)
+        )
     }
 
     private fun toast(message: String) {
@@ -915,10 +1144,12 @@ class MoonView(context: Context) : View(context) {
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = if (thinking) 1800L else 4200L
             repeatCount = ValueAnimator.INFINITE
+
             addUpdateListener {
                 progress = it.animatedValue as Float
                 invalidate()
             }
+
             start()
         }
     }
@@ -945,9 +1176,13 @@ class MoonView(context: Context) : View(context) {
 
         paint.color = Color.argb(65, 255, 255, 255)
         paint.strokeWidth = 1f
+
         canvas.drawOval(
-            cx - r * 1.7f, cy - r * 0.55f,
-            cx + r * 1.7f, cy + r * 0.55f, paint
+            cx - r * 1.7f,
+            cy - r * 0.55f,
+            cx + r * 1.7f,
+            cy + r * 0.55f,
+            paint
         )
 
         paint.color = Color.WHITE
@@ -959,16 +1194,40 @@ class MoonView(context: Context) : View(context) {
         val leftX = cx - r * 0.35f
         val rightX = cx + r * 0.35f
 
-        canvas.drawLine(leftX, wireStart, leftX - r * 0.12f, wireStart + wireLength, paint)
-        canvas.drawLine(rightX, wireStart, rightX + r * 0.12f, wireStart + wireLength, paint)
-        canvas.drawLine(cx, wireStart + r * 0.05f, cx, wireStart + wireLength * 1.15f, paint)
+        canvas.drawLine(
+            leftX,
+            wireStart,
+            leftX - r * 0.12f,
+            wireStart + wireLength,
+            paint
+        )
+
+        canvas.drawLine(
+            rightX,
+            wireStart,
+            rightX + r * 0.12f,
+            wireStart + wireLength,
+            paint
+        )
+
+        canvas.drawLine(
+            cx,
+            wireStart + r * 0.05f,
+            cx,
+            wireStart + wireLength * 1.15f,
+            paint
+        )
 
         paint.style = Paint.Style.FILL
         paint.shader = RadialGradient(
             cx - r * 0.25f,
             cy - r * 0.3f,
             r * 1.5f,
-            intArrayOf(Color.WHITE, Color.rgb(225, 225, 225), Color.rgb(135, 135, 135)),
+            intArrayOf(
+                Color.WHITE,
+                Color.rgb(225, 225, 225),
+                Color.rgb(135, 135, 135)
+            ),
             null,
             Shader.TileMode.CLAMP
         )
@@ -977,22 +1236,50 @@ class MoonView(context: Context) : View(context) {
         paint.shader = null
 
         paint.color = Color.rgb(190, 190, 190)
-        canvas.drawCircle(cx + r * 0.48f, cy - r * 0.08f, r * 0.83f, paint)
+        canvas.drawCircle(
+            cx + r * 0.48f,
+            cy - r * 0.08f,
+            r * 0.83f,
+            paint
+        )
 
         paint.color = Color.WHITE
-        canvas.drawCircle(cx - r * 0.15f, cy - r * 0.18f, r * 0.91f, paint)
+        canvas.drawCircle(
+            cx - r * 0.15f,
+            cy - r * 0.18f,
+            r * 0.91f,
+            paint
+        )
 
         paint.color = Color.argb(45, 80, 80, 80)
-        canvas.drawCircle(cx - r * 0.35f, cy + r * 0.20f, r * 0.12f, paint)
-        canvas.drawCircle(cx + r * 0.28f, cy + r * 0.38f, r * 0.08f, paint)
+        canvas.drawCircle(
+            cx - r * 0.35f,
+            cy + r * 0.20f,
+            r * 0.12f,
+            paint
+        )
+
+        canvas.drawCircle(
+            cx + r * 0.28f,
+            cy + r * 0.38f,
+            r * 0.08f,
+            paint
+        )
 
         paint.color = Color.WHITE
+
         val angle = progress * Math.PI * 2
         val orbitRadius = r * 1.45f
+
         val dotX = cx + kotlin.math.cos(angle).toFloat() * orbitRadius
         val dotY = cy + kotlin.math.sin(angle).toFloat() * orbitRadius * 0.5f
 
-        canvas.drawCircle(dotX, dotY, maxOf(2f, width * 0.025f), paint)
+        canvas.drawCircle(
+            dotX,
+            dotY,
+            maxOf(2f, width * 0.025f),
+            paint
+        )
 
         paint.color = Color.LTGRAY
         val secondAngle = angle + Math.PI
@@ -1005,9 +1292,27 @@ class MoonView(context: Context) : View(context) {
         )
 
         paint.color = Color.WHITE
-        canvas.drawCircle(leftX - r * 0.12f, wireStart + wireLength, r * 0.075f, paint)
-        canvas.drawCircle(rightX + r * 0.12f, wireStart + wireLength, r * 0.075f, paint)
-        canvas.drawCircle(cx, wireStart + wireLength * 1.15f, r * 0.075f, paint)
+
+        canvas.drawCircle(
+            leftX - r * 0.12f,
+            wireStart + wireLength,
+            r * 0.075f,
+            paint
+        )
+
+        canvas.drawCircle(
+            rightX + r * 0.12f,
+            wireStart + wireLength,
+            r * 0.075f,
+            paint
+        )
+
+        canvas.drawCircle(
+            cx,
+            wireStart + wireLength * 1.15f,
+            r * 0.075f,
+            paint
+        )
     }
 
     override fun onDetachedFromWindow() {
