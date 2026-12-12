@@ -68,8 +68,10 @@ class MainActivity : Activity() {
     private fun refreshClient() {
         val key = prefs.getString("api_key", "") ?: ""
 
-        var model = prefs.getString("model", "gemini-3.5-flash-lite")
-            ?: "gemini-3.5-flash-lite"
+        var model = prefs.getString(
+            "model",
+            "gemini-3.5-flash-lite"
+        ) ?: "gemini-3.5-flash-lite"
 
         if (model == "gemini-2.5-flash") {
             model = "gemini-3.5-flash-lite"
@@ -109,7 +111,10 @@ class MainActivity : Activity() {
             text = "LyraCODE"
             textSize = 21f
             setTextColor(white)
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            typeface = Typeface.create(
+                "sans-serif-medium",
+                Typeface.BOLD
+            )
         })
 
         titleBox.addView(TextView(this).apply {
@@ -130,7 +135,10 @@ class MainActivity : Activity() {
         }
 
         header.addView(logo)
-        header.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(
+            titleBox,
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
         header.addView(settingsButton)
         root.addView(header)
 
@@ -155,7 +163,10 @@ class MainActivity : Activity() {
         }
 
         mainMoon = MoonView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(155), dp(155))
+            layoutParams = LinearLayout.LayoutParams(
+                dp(155),
+                dp(155)
+            )
         }
 
         emptyPanel.addView(mainMoon)
@@ -185,6 +196,7 @@ class MainActivity : Activity() {
         messages = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
+
         chatContainer.addView(messages)
         scroll.addView(chatContainer)
 
@@ -202,7 +214,10 @@ class MainActivity : Activity() {
 
         val thinkingMoon = MoonView(this).apply {
             thinking = true
-            layoutParams = LinearLayout.LayoutParams(dp(35), dp(35))
+            layoutParams = LinearLayout.LayoutParams(
+                dp(35),
+                dp(35)
+            )
         }
 
         thinkingText = TextView(this).apply {
@@ -232,6 +247,7 @@ class MainActivity : Activity() {
 
         effortSpinner = Spinner(this).apply {
             background = rounded(panel, 12)
+
             val adapter = object : ArrayAdapter<String>(
                 this@MainActivity,
                 android.R.layout.simple_spinner_item,
@@ -242,12 +258,22 @@ class MainActivity : Activity() {
                     convertView: View?,
                     parent: android.view.ViewGroup
                 ): View {
-                    return (super.getView(position, convertView, parent) as TextView)
-                        .apply {
-                            setTextColor(white)
-                            textSize = 13f
-                            setPadding(dp(12), dp(9), dp(12), dp(9))
-                        }
+                    return (
+                        super.getView(
+                            position,
+                            convertView,
+                            parent
+                        ) as TextView
+                    ).apply {
+                        setTextColor(white)
+                        textSize = 13f
+                        setPadding(
+                            dp(12),
+                            dp(9),
+                            dp(12),
+                            dp(9)
+                        )
+                    }
                 }
 
                 override fun getDropDownView(
@@ -255,41 +281,57 @@ class MainActivity : Activity() {
                     convertView: View?,
                     parent: android.view.ViewGroup
                 ): View {
-                    return (super.getDropDownView(position, convertView, parent) as TextView)
-                        .apply {
-                            setTextColor(white)
-                            setBackgroundColor(panel)
-                            textSize = 14f
-                            setPadding(dp(14), dp(12), dp(14), dp(12))
-                        }
+                    return (
+                        super.getDropDownView(
+                            position,
+                            convertView,
+                            parent
+                        ) as TextView
+                    ).apply {
+                        setTextColor(white)
+                        setBackgroundColor(panel)
+                        textSize = 14f
+                        setPadding(
+                            dp(14),
+                            dp(12),
+                            dp(14),
+                            dp(12)
+                        )
+                    }
                 }
             }
 
             adapter.setDropDownViewResource(
                 android.R.layout.simple_spinner_dropdown_item
             )
+
             this.adapter = adapter
 
             val saved = prefs.getString("effort", "AUTO") ?: "AUTO"
             setSelection(effortValues.indexOf(saved).coerceAtLeast(0))
 
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(
-                    parent: AdapterView<*>?,
-                    view: View?,
-                    position: Int,
-                    id: Long
-                ) {
-                    prefs.edit()
-                        .putString("effort", effortValues[position])
-                        .apply()
-                }
+            onItemSelectedListener =
+                object : AdapterView.OnItemSelectedListener {
 
-                override fun onNothingSelected(parent: AdapterView<*>?) {}
-            }
+                    override fun onItemSelected(
+                        parent: AdapterView<*>?,
+                        view: View?,
+                        position: Int,
+                        id: Long
+                    ) {
+                        prefs.edit()
+                            .putString("effort", effortValues[position])
+                            .apply()
+                    }
+
+                    override fun onNothingSelected(
+                        parent: AdapterView<*>?
+                    ) {}
+                }
         }
 
         bottomContainer.addView(effortTitle)
+
         bottomContainer.addView(
             effortSpinner,
             LinearLayout.LayoutParams(-1, dp(43)).apply {
@@ -312,6 +354,7 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(12), dp(12), dp(12))
             background = rounded(panelLight, 18)
             imeOptions = EditorInfo.IME_ACTION_SEND
+
             inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_FLAG_MULTI_LINE
 
@@ -331,7 +374,10 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setTextColor(black)
             background = rounded(white, 17)
-            layoutParams = LinearLayout.LayoutParams(dp(49), dp(49))
+            layoutParams = LinearLayout.LayoutParams(
+                dp(49),
+                dp(49)
+            )
             setOnClickListener { sendMessage() }
         }
 
@@ -341,6 +387,7 @@ class MainActivity : Activity() {
                 marginEnd = dp(9)
             }
         )
+
         inputRow.addView(sendButton)
         bottomContainer.addView(inputRow)
         root.addView(bottomContainer)
@@ -422,6 +469,7 @@ class MainActivity : Activity() {
         }
     }
 
+    // ИСПРАВЛЕНО: обычный текст больше не добавляется дважды.
     private fun addMessage(text: String, isUser: Boolean) {
         if (isUser) {
             addTextBubble(text, true)
@@ -432,11 +480,21 @@ class MainActivity : Activity() {
             "```([A-Za-z0-9_+.#-]*)[ \\t]*\\n([\\s\\S]*?)```"
         )
 
+        val matches = pattern.findAll(text).toList()
+
+        // Если блоков кода нет — показываем ответ ровно один раз.
+        if (matches.isEmpty()) {
+            addTextBubble(text, false)
+            return
+        }
+
         var lastIndex = 0
-        val matches = pattern.findAll(text)
 
         for (match in matches) {
-            val before = text.substring(lastIndex, match.range.first)
+            val before = text.substring(
+                lastIndex,
+                match.range.first
+            )
 
             if (before.isNotBlank()) {
                 addTextBubble(before.trim(), false)
@@ -445,19 +503,18 @@ class MainActivity : Activity() {
             val language = match.groupValues[1].ifBlank {
                 "CODE"
             }
+
             val code = match.groupValues[2].trimEnd('\n', '\r')
 
             addCodeBlock(language, code)
+
             lastIndex = match.range.last + 1
         }
 
         val remaining = text.substring(lastIndex)
+
         if (remaining.isNotBlank()) {
             addTextBubble(remaining.trim(), false)
-        }
-
-        if (matches.none()) {
-            addTextBubble(text, false)
         }
     }
 
@@ -467,10 +524,12 @@ class MainActivity : Activity() {
             textSize = 15f
             setTextColor(if (isUser) black else white)
             setPadding(dp(15), dp(12), dp(15), dp(12))
+
             background = rounded(
                 if (isUser) white else panelLight,
                 17
             )
+
             setTextIsSelectable(true)
             maxWidth = resources.displayMetrics.widthPixels * 4 / 5
         }
@@ -484,7 +543,10 @@ class MainActivity : Activity() {
 
         messages.addView(wrapper)
         animateView(bubble)
-        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+
+        scroll.post {
+            scroll.fullScroll(View.FOCUS_DOWN)
+        }
     }
 
     private fun addCodeBlock(language: String, code: String) {
@@ -514,16 +576,21 @@ class MainActivity : Activity() {
             setTextColor(white)
             background = rounded(Color.rgb(48, 48, 48), 9)
             setPadding(dp(11), dp(8), dp(11), dp(8))
+
             setOnClickListener {
                 val clipboard = getSystemService(
                     Context.CLIPBOARD_SERVICE
                 ) as ClipboardManager
 
                 clipboard.setPrimaryClip(
-                    ClipData.newPlainText("LyraCODE code", code)
+                    ClipData.newPlainText(
+                        "LyraCODE code",
+                        code
+                    )
                 )
 
                 text = "✓ Скопировано"
+
                 Toast.makeText(
                     this@MainActivity,
                     "Код скопирован",
@@ -540,6 +607,7 @@ class MainActivity : Activity() {
             languageText,
             LinearLayout.LayoutParams(0, -2, 1f)
         )
+
         header.addView(copyButton)
         card.addView(header)
 
@@ -565,6 +633,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.START
             setPadding(0, dp(6), 0, dp(6))
+
             addView(
                 card,
                 LinearLayout.LayoutParams(-1, -2)
@@ -573,12 +642,16 @@ class MainActivity : Activity() {
 
         messages.addView(wrapper)
         animateView(card)
-        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+
+        scroll.post {
+            scroll.fullScroll(View.FOCUS_DOWN)
+        }
     }
 
     private fun animateView(view: View) {
         view.alpha = 0f
         view.translationY = dp(8).toFloat()
+
         view.animate()
             .alpha(1f)
             .translationY(0f)
@@ -596,8 +669,10 @@ class MainActivity : Activity() {
             hint = "Gemini API key"
             setTextColor(white)
             setHintTextColor(grey)
+
             inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_VARIATION_PASSWORD
+
             setText(prefs.getString("api_key", ""))
             background = rounded(panelLight, 12)
             setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -607,9 +682,14 @@ class MainActivity : Activity() {
             hint = "Model ID"
             setTextColor(white)
             setHintTextColor(grey)
+
             setText(
-                prefs.getString("model", "gemini-3.5-flash-lite")
+                prefs.getString(
+                    "model",
+                    "gemini-3.5-flash-lite"
+                )
             )
+
             background = rounded(panelLight, 12)
             setPadding(dp(12), dp(12), dp(12), dp(12))
         }
@@ -619,6 +699,7 @@ class MainActivity : Activity() {
             textSize = 11f
             setTextColor(grey)
         })
+
         container.addView(keyInput)
 
         container.addView(TextView(this).apply {
@@ -649,6 +730,7 @@ class MainActivity : Activity() {
                             "Заполни оба поля",
                             Toast.LENGTH_SHORT
                         ).show()
+
                         return@setOnClickListener
                     }
 
@@ -670,12 +752,16 @@ class MainActivity : Activity() {
         }
 
         dialog.show()
+
         dialog.window?.setBackgroundDrawable(
             rounded(Color.rgb(15, 15, 15), 20)
         )
     }
 
-    private fun rounded(color: Int, radius: Int): GradientDrawable {
+    private fun rounded(
+        color: Int,
+        radius: Int
+    ): GradientDrawable {
         return GradientDrawable().apply {
             setColor(color)
             cornerRadius = dp(radius).toFloat()
@@ -683,7 +769,9 @@ class MainActivity : Activity() {
     }
 
     private fun dp(value: Int): Int {
-        return (value * resources.displayMetrics.density).toInt()
+        return (
+            value * resources.displayMetrics.density
+        ).toInt()
     }
 }
 
@@ -745,7 +833,13 @@ class MoonView(context: Context) : View(context) {
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.2f
         paint.color = Color.argb(35, 255, 255, 255)
-        canvas.drawCircle(cx, cy, r * 1.45f, paint)
+
+        canvas.drawCircle(
+            cx,
+            cy,
+            r * 1.45f,
+            paint
+        )
 
         paint.color = Color.argb(65, 255, 255, 255)
         paint.strokeWidth = 1f
@@ -768,24 +862,31 @@ class MoonView(context: Context) : View(context) {
         val rightX = cx + r * 0.35f
 
         canvas.drawLine(
-            leftX, wireStart,
-            leftX - r * 0.12f, wireStart + wireLength,
+            leftX,
+            wireStart,
+            leftX - r * 0.12f,
+            wireStart + wireLength,
             paint
         )
 
         canvas.drawLine(
-            rightX, wireStart,
-            rightX + r * 0.12f, wireStart + wireLength,
+            rightX,
+            wireStart,
+            rightX + r * 0.12f,
+            wireStart + wireLength,
             paint
         )
 
         canvas.drawLine(
-            cx, wireStart + r * 0.05f,
-            cx, wireStart + wireLength * 1.15f,
+            cx,
+            wireStart + r * 0.05f,
+            cx,
+            wireStart + wireLength * 1.15f,
             paint
         )
 
         paint.style = Paint.Style.FILL
+
         paint.shader = RadialGradient(
             cx - r * 0.25f,
             cy - r * 0.3f,
@@ -803,6 +904,7 @@ class MoonView(context: Context) : View(context) {
         paint.shader = null
 
         paint.color = Color.rgb(190, 190, 190)
+
         canvas.drawCircle(
             cx + r * 0.48f,
             cy - r * 0.08f,
@@ -811,6 +913,7 @@ class MoonView(context: Context) : View(context) {
         )
 
         paint.color = Color.WHITE
+
         canvas.drawCircle(
             cx - r * 0.15f,
             cy - r * 0.18f,
@@ -819,6 +922,7 @@ class MoonView(context: Context) : View(context) {
         )
 
         paint.color = Color.argb(45, 80, 80, 80)
+
         canvas.drawCircle(
             cx - r * 0.35f,
             cy + r * 0.20f,
@@ -852,6 +956,7 @@ class MoonView(context: Context) : View(context) {
         )
 
         paint.color = Color.LTGRAY
+
         val secondAngle = angle + Math.PI
 
         canvas.drawCircle(
