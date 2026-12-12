@@ -10,6 +10,7 @@ import android.content.Intent
 import android.database.Cursor
 import android.graphics.*
 import android.animation.ValueAnimator
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -20,7 +21,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.*
-import android.graphics.drawable.GradientDrawable
 import java.io.ByteArrayOutputStream
 import java.util.Locale
 
@@ -37,7 +37,7 @@ class MainActivity : Activity() {
     private lateinit var messages: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var input: EditText
-    private lateinit var sendButton: TextView
+    private lateinit var sendButton: ImageView
     private lateinit var thinkingPanel: LinearLayout
     private lateinit var thinkingText: TextView
     private lateinit var mainMoon: MoonView
@@ -57,9 +57,7 @@ class MainActivity : Activity() {
     private val white = Color.WHITE
     private val grey = Color.rgb(155, 155, 155)
 
-    private val effortValues = listOf(
-        "AUTO", "FAST", "BALANCED", "DEEP", "MAX"
-    )
+    private val effortValues = listOf("AUTO", "FAST", "BALANCED", "DEEP", "MAX")
 
     private val effortLabels = listOf(
         "Автоматически",
@@ -82,16 +80,32 @@ class MainActivity : Activity() {
 
     private fun refreshClient() {
         val key = prefs.getString("api_key", "") ?: ""
-
         val model = prefs.getString(
             "model",
             "gemini-3.5-flash-lite"
         ) ?: "gemini-3.5-flash-lite"
 
-        client = if (key.isNotBlank()) {
-            GeminiClient(key, model)
-        } else {
-            null
+        client = if (key.isNotBlank()) GeminiClient(key, model) else null
+    }
+
+    private fun iconButton(
+        icon: Int,
+        backgroundColor: Int,
+        tint: Int,
+        size: Int,
+        action: () -> Unit
+    ): ImageView {
+        return ImageView(this).apply {
+            setImageResource(icon)
+            setColorFilter(tint)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = rounded(backgroundColor, 15)
+            layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
+            contentDescription = "Кнопка"
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
         }
     }
 
@@ -131,14 +145,13 @@ class MainActivity : Activity() {
             setTextColor(grey)
         })
 
-        val settingsButton = TextView(this).apply {
-            text = "⚙"
-            textSize = 25f
-            gravity = Gravity.CENTER
-            setTextColor(white)
-            background = rounded(panel, 14)
-            layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
-            setOnClickListener { showSettings() }
+        val settingsButton = iconButton(
+            R.drawable.ic_settings,
+            panel,
+            white,
+            46
+        ) {
+            showSettings()
         }
 
         header.addView(logo)
@@ -228,13 +241,13 @@ class MainActivity : Activity() {
             setBackgroundColor(black)
         }
 
-        val effortTitle = TextView(this).apply {
+        bottomContainer.addView(TextView(this).apply {
             text = "РЕЖИМ МЫШЛЕНИЯ"
             textSize = 9f
             letterSpacing = 0.12f
             setTextColor(grey)
             setPadding(dp(4), 0, 0, dp(5))
-        }
+        })
 
         effortSpinner = Spinner(this).apply {
             background = rounded(panel, 12)
@@ -270,9 +283,7 @@ class MainActivity : Activity() {
                 }
             }
 
-            adapter.setDropDownViewResource(
-                android.R.layout.simple_spinner_dropdown_item
-            )
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
             this.adapter = adapter
 
             val saved = prefs.getString("effort", "AUTO") ?: "AUTO"
@@ -292,7 +303,6 @@ class MainActivity : Activity() {
             }
         }
 
-        bottomContainer.addView(effortTitle)
         bottomContainer.addView(
             effortSpinner,
             LinearLayout.LayoutParams(-1, dp(43)).apply {
@@ -313,28 +323,30 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val addButton = TextView(this).apply {
-            text = "+"
-            textSize = 29f
-            gravity = Gravity.CENTER
-            setTextColor(white)
-            background = rounded(panelLight, 16)
+        val addButton = iconButton(
+            R.drawable.ic_add,
+            panelLight,
+            white,
+            43
+        ) {
+            showAttachmentMenu()
+        }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(43), dp(49)).apply {
                 marginEnd = dp(5)
             }
-            setOnClickListener { showAttachmentMenu() }
         }
 
-        val micButton = TextView(this).apply {
-            text = "🎙"
-            textSize = 19f
-            gravity = Gravity.CENTER
-            setTextColor(white)
-            background = rounded(panelLight, 16)
+        val micButton = iconButton(
+            R.drawable.ic_microphone,
+            panelLight,
+            white,
+            43
+        ) {
+            startVoiceInput()
+        }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(43), dp(49)).apply {
                 marginEnd = dp(5)
             }
-            setOnClickListener { startVoiceInput() }
         }
 
         input = EditText(this).apply {
@@ -357,14 +369,15 @@ class MainActivity : Activity() {
             }
         }
 
-        sendButton = TextView(this).apply {
-            text = "↑"
-            textSize = 27f
-            gravity = Gravity.CENTER
-            setTextColor(black)
-            background = rounded(white, 17)
+        sendButton = iconButton(
+            R.drawable.ic_send,
+            white,
+            black,
+            45
+        ) {
+            sendMessage()
+        }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(45), dp(49))
-            setOnClickListener { sendMessage() }
         }
 
         inputRow.addView(addButton)
@@ -400,8 +413,14 @@ class MainActivity : Activity() {
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Locale.getDefault().toLanguageTag())
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE,
+                    Locale.getDefault().toLanguageTag()
+                )
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,
+                    Locale.getDefault().toLanguageTag()
+                )
                 putExtra(RecognizerIntent.EXTRA_PROMPT, "Говорите...")
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             }
@@ -476,7 +495,7 @@ class MainActivity : Activity() {
 
         try {
             val attachment = readAttachment(uri, requestCode == REQUEST_PHOTO)
-            if (attachment == null) return
+                ?: return
 
             if (attachments.size >= 5) {
                 toast("Можно добавить не более 5 вложений")
@@ -496,12 +515,14 @@ class MainActivity : Activity() {
         val name = getDisplayName(uri) ?: "attachment"
 
         val image = mime.startsWith("image/")
+
         if (photoPicker && !image) {
             toast("Выбери изображение")
             return null
         }
 
         val extension = name.substringAfterLast('.', "").lowercase()
+
         val allowedImages = setOf("jpg", "jpeg", "png", "webp")
         val allowedText = setOf(
             "txt", "kt", "java", "py", "js", "ts", "json",
@@ -625,22 +646,20 @@ class MainActivity : Activity() {
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     setImageBitmap(createThumbnail(attachment.data))
                     layoutParams = FrameLayout.LayoutParams(-1, -1)
-                    setOnClickListener {
-                        showLargeImage(attachment)
-                    }
+                    setOnClickListener { showLargeImage(attachment) }
                 }
 
-                val removeButton = TextView(this).apply {
-                    text = "×"
-                    textSize = 21f
-                    gravity = Gravity.CENTER
-                    setTextColor(Color.WHITE)
-                    background = rounded(Color.argb(210, 20, 20, 20), 30)
+                val removeButton = iconButton(
+                    R.drawable.ic_close,
+                    Color.argb(210, 20, 20, 20),
+                    white,
+                    27
+                ).apply {
                     layoutParams = FrameLayout.LayoutParams(dp(27), dp(27)).apply {
                         gravity = Gravity.TOP or Gravity.END
                         setMargins(0, dp(4), dp(4), 0)
                     }
-
+                    setPadding(dp(6), dp(6), dp(6), dp(6))
                     setOnClickListener {
                         attachments.remove(attachment)
                         refreshAttachmentPreview()
@@ -670,27 +689,36 @@ class MainActivity : Activity() {
                 setPadding(dp(10), dp(7), dp(7), dp(7))
             }
 
+            val fileIcon = ImageView(this).apply {
+                setImageResource(R.drawable.ic_file)
+                setColorFilter(white)
+                layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply {
+                    marginEnd = dp(8)
+                }
+            }
+
             val name = TextView(this).apply {
-                text = "▤  ${attachment.name}"
+                text = attachment.name
                 textSize = 12f
                 setTextColor(white)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.MIDDLE
             }
 
-            val remove = TextView(this).apply {
-                text = "×"
-                textSize = 23f
-                gravity = Gravity.CENTER
-                setTextColor(grey)
-                setPadding(dp(12), 0, dp(5), 0)
-
+            val remove = iconButton(
+                R.drawable.ic_close,
+                panelLight,
+                grey,
+                32
+            ).apply {
+                setPadding(dp(8), dp(8), dp(8), dp(8))
                 setOnClickListener {
                     attachments.remove(attachment)
                     refreshAttachmentPreview()
                 }
             }
 
+            row.addView(fileIcon)
             row.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(remove)
 
@@ -711,11 +739,7 @@ class MainActivity : Activity() {
 
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
 
-            options.inSampleSize = calculateInSampleSize(
-                options,
-                180,
-                180
-            )
+            options.inSampleSize = calculateInSampleSize(options, 180, 180)
             options.inJustDecodeBounds = false
 
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
@@ -734,8 +758,8 @@ class MainActivity : Activity() {
         var sampleSize = 1
 
         if (height > reqHeight || width > reqWidth) {
-            var halfHeight = height / 2
-            var halfWidth = width / 2
+            val halfHeight = height / 2
+            val halfWidth = width / 2
 
             while (
                 halfHeight / sampleSize >= reqHeight &&
@@ -763,10 +787,7 @@ class MainActivity : Activity() {
 
         val container = FrameLayout(this).apply {
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            addView(
-                imageView,
-                FrameLayout.LayoutParams(-1, -1)
-            )
+            addView(imageView, FrameLayout.LayoutParams(-1, -1))
         }
 
         val dialog = AlertDialog.Builder(this)
@@ -940,35 +961,52 @@ class MainActivity : Activity() {
             setTextColor(grey)
         }
 
-        val copyButton = TextView(this).apply {
-            text = "▢  Копировать"
-            textSize = 12f
+        val copyButton = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setTextColor(white)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
             background = rounded(Color.rgb(48, 48, 48), 9)
-            setPadding(dp(11), dp(8), dp(11), dp(8))
+        }
 
-            setOnClickListener {
-                val clipboard = getSystemService(
-                    Context.CLIPBOARD_SERVICE
-                ) as ClipboardManager
-
-                clipboard.setPrimaryClip(
-                    ClipData.newPlainText("LyraCODE code", code)
-                )
-
-                text = "✓ Скопировано"
-
-                Toast.makeText(
-                    this@MainActivity,
-                    "Код скопирован",
-                    Toast.LENGTH_SHORT
-                ).show()
-
-                postDelayed({
-                    text = "▢  Копировать"
-                }, 1600)
+        val copyIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_copy)
+            setColorFilter(white)
+            layoutParams = LinearLayout.LayoutParams(dp(17), dp(17)).apply {
+                marginEnd = dp(6)
             }
+        }
+
+        val copyLabel = TextView(this).apply {
+            text = "Копировать"
+            textSize = 12f
+            setTextColor(white)
+        }
+
+        copyButton.addView(copyIcon)
+        copyButton.addView(copyLabel)
+
+        copyButton.setOnClickListener {
+            val clipboard = getSystemService(
+                Context.CLIPBOARD_SERVICE
+            ) as ClipboardManager
+
+            clipboard.setPrimaryClip(
+                ClipData.newPlainText("LyraCODE code", code)
+            )
+
+            copyLabel.text = "Скопировано"
+            copyIcon.setImageResource(R.drawable.ic_check)
+
+            Toast.makeText(
+                this@MainActivity,
+                "Код скопирован",
+                Toast.LENGTH_SHORT
+            ).show()
+
+            copyButton.postDelayed({
+                copyLabel.text = "Копировать"
+                copyIcon.setImageResource(R.drawable.ic_copy)
+            }, 1600)
         }
 
         header.addView(languageText, LinearLayout.LayoutParams(0, -2, 1f))
@@ -1195,26 +1233,20 @@ class MoonView(context: Context) : View(context) {
         val rightX = cx + r * 0.35f
 
         canvas.drawLine(
-            leftX,
-            wireStart,
-            leftX - r * 0.12f,
-            wireStart + wireLength,
+            leftX, wireStart,
+            leftX - r * 0.12f, wireStart + wireLength,
             paint
         )
 
         canvas.drawLine(
-            rightX,
-            wireStart,
-            rightX + r * 0.12f,
-            wireStart + wireLength,
+            rightX, wireStart,
+            rightX + r * 0.12f, wireStart + wireLength,
             paint
         )
 
         canvas.drawLine(
-            cx,
-            wireStart + r * 0.05f,
-            cx,
-            wireStart + wireLength * 1.15f,
+            cx, wireStart + r * 0.05f,
+            cx, wireStart + wireLength * 1.15f,
             paint
         )
 
