@@ -88,12 +88,13 @@ class MainActivity : Activity() {
         client = if (key.isNotBlank()) GeminiClient(key, model) else null
     }
 
+    // ИСПРАВЛЕНО: action теперь необязательный параметр.
     private fun iconButton(
         icon: Int,
         backgroundColor: Int,
         tint: Int,
         size: Int,
-        action: () -> Unit
+        action: () -> Unit = {}
     ): ImageView {
         return ImageView(this).apply {
             setImageResource(icon)
