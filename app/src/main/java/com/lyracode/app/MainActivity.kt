@@ -88,7 +88,6 @@ class MainActivity : Activity() {
         client = if (key.isNotBlank()) GeminiClient(key, model) else null
     }
 
-    // ИСПРАВЛЕНО: action теперь необязательный параметр.
     private fun iconButton(
         icon: Int,
         backgroundColor: Int,
@@ -432,13 +431,105 @@ class MainActivity : Activity() {
         }
     }
 
+    // Кастомное меню вложений с PNG-иконками.
     private fun showAttachmentMenu() {
-        AlertDialog.Builder(this)
-            .setTitle("Добавить вложение")
-            .setItems(arrayOf("Файлы", "Фото")) { _, which ->
-                if (which == 0) openFilePicker() else openPhotoPicker()
+        lateinit var dialog: AlertDialog
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(5), dp(16), dp(14))
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+
+        fun createAttachmentOption(
+            icon: Int,
+            title: String,
+            subtitle: String,
+            action: () -> Unit
+        ): LinearLayout {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(panelLight, 15)
+                setPadding(dp(13), dp(12), dp(13), dp(12))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    dialog.dismiss()
+                    action()
+                }
             }
-            .show()
+
+            val image = ImageView(this).apply {
+                setImageResource(icon)
+                setColorFilter(white)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
+            }
+
+            val textBox = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(13), 0, 0, 0)
+            }
+
+            textBox.addView(TextView(this).apply {
+                text = title
+                textSize = 15f
+                setTextColor(white)
+                typeface = Typeface.DEFAULT_BOLD
+            })
+
+            textBox.addView(TextView(this).apply {
+                text = subtitle
+                textSize = 11f
+                setTextColor(grey)
+                setPadding(0, dp(3), 0, 0)
+            })
+
+            val arrow = TextView(this).apply {
+                text = "›"
+                textSize = 27f
+                setTextColor(grey)
+            }
+
+            row.addView(image)
+            row.addView(textBox, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(arrow)
+
+            return row
+        }
+
+        container.addView(
+            createAttachmentOption(
+                R.drawable.ic_image,
+                "Фото",
+                "Выбрать изображение"
+            ) {
+                openPhotoPicker()
+            }
+        )
+
+        container.addView(View(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+        }, LinearLayout.LayoutParams(-1, dp(9)))
+
+        container.addView(
+            createAttachmentOption(
+                R.drawable.ic_file,
+                "Файл",
+                "Выбрать документ или код"
+            ) {
+                openFilePicker()
+            }
+        )
+
+        dialog = AlertDialog.Builder(this)
+            .setTitle("Добавить вложение")
+            .setView(container)
+            .create()
+
+        dialog.show()
+        dialog.window?.setBackgroundDrawable(rounded(panel, 20))
     }
 
     private fun openFilePicker() {
